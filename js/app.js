@@ -13,6 +13,9 @@ import {
   firstName,
   formatDate,
   formatScore,
+  formatVote,
+  splitVote,
+  VOTE_MODS,
   isMissingVotes,
   isTodo,
   normalize,
@@ -57,13 +60,13 @@ const listState = {
 const LIST_TEXT = {
   hof: {
     title: "🏆 Hall of Fame",
-    sub: "I posti che abbiamo provato, dal migliore al… meno migliore.",
+    sub: "I posti che abbiamo provato,\ndal migliore al… meno migliore.",
     empty: "Ancora nessun posto nella Hall of Fame. Aggiungine uno, o promuovine uno dalla lista «Da provare».",
     fab: "#/nuovo/hof",
   },
   todo: {
     title: "📝 Da provare",
-    sub: "La lista dei desideri: posti che prima o poi dobbiamo provare.",
+    sub: "La lista dei desideri:\nposti che prima o poi dobbiamo provare.",
     empty: "La lista è vuota. Aggiungi i posti che volete provare!",
     fab: "#/nuovo/todo",
   },
@@ -111,6 +114,11 @@ function sortedRatings(r) {
 
 function scoreBadge(n, extraClass = "") {
   return el("span", `score score-${scoreTier(n)} ${extraClass}`.trim(), formatScore(n));
+}
+
+// Voto di una persona: scritto come 9+, 9-, 9½.
+function voteBadge(n) {
+  return el("span", `score score-${scoreTier(n)}`, formatVote(n));
 }
 
 // Al posto del voto quando manca almeno uno dei due voti.
@@ -505,7 +513,7 @@ function card(r, rank) {
     const idea = ideaLabel(r);
     if (idea) chips.append(el("span", "chip", idea));
   } else {
-    for (const [uid, rt] of sortedRatings(r)) chips.append(el("span", "chip", `${personLabel(uid, rt)} ${rt.score}`));
+    for (const [uid, rt] of sortedRatings(r)) chips.append(el("span", "chip", `${personLabel(uid, rt)} ${formatVote(rt.score)}`));
     if (!r.ratings?.[me()]) chips.append(el("span", "chip chip-todo", "Da votare"));
   }
   if (chips.childElementCount) main.append(chips);
@@ -580,12 +588,12 @@ function renderDetail(r) {
 function personCard(uid, rt) {
   const c = el("div", "card person");
   const top = el("div", "person-top");
-  top.append(el("span", "person-name", personLabel(uid, rt)), scoreBadge(rt.score));
+  top.append(el("span", "person-name", personLabel(uid, rt)), voteBadge(rt.score));
   c.append(top);
 
   const subs = [["Cibo", rt.food], ["Servizio", rt.service], ["Qualità/prezzo", rt.value]]
     .filter(([, v]) => v != null)
-    .map(([k, v]) => `${k} ${v}`)
+    .map(([k, v]) => `${k} ${formatVote(v)}`)
     .join(" · ");
   if (subs) c.append(el("p", "small muted", subs));
   if (rt.note) c.append(el("p", "note", rt.note));
@@ -615,6 +623,30 @@ for (const slot of document.querySelectorAll(".rating-fields")) {
       label.append(input, el("span", null, String(i)));
       pills.append(label);
     }
+    // Ritocco facoltativo: – ½ +  (si toglie toccandolo di nuovo)
+    const mods = el("div", "pills pills-mod");
+    mods.setAttribute("aria-label", "Ritocco");
+    for (const [value, text, title] of [["minus", "–", "meno (9- = 8,75)"], ["half", "½", "e mezzo (9½)"], ["plus", "+", "più (9+ = 9,25)"]]) {
+      const label = el("label", "pill");
+      label.title = title;
+      const input = el("input");
+      input.type = "radio";
+      input.name = `${pills.dataset.name}_mod`;
+      input.value = value;
+      label.append(input, el("span", null, text));
+      mods.append(label);
+    }
+    mods.addEventListener("pointerdown", (e) => {
+      const input = e.target.closest(".pill")?.querySelector("input");
+      if (input) input.dataset.wasChecked = input.checked ? "1" : "";
+    });
+    mods.addEventListener("click", (e) => {
+      if (e.target.tagName === "INPUT" && e.target.dataset.wasChecked === "1") {
+        e.target.checked = false;
+        e.target.dataset.wasChecked = "";
+      }
+    });
+    pills.after(mods);
   }
 }
 
@@ -624,14 +656,28 @@ function missingVotes(rating) {
   return RATING_LABELS.filter(([k]) => !rating[k]).map(([, label]) => label);
 }
 
+// Numero + ritocco → voto (es. 9 e "–" → 8,75). 10+ e 10½ non esistono.
+function readVote(f, name) {
+  const base = f.elements[name].value;
+  if (!base) return "";
+  const v = Number(base) + (VOTE_MODS[f.elements[`${name}_mod`].value] ?? 0);
+  return Math.min(10, Math.max(1, v));
+}
+
 function readRating(f) {
   return {
-    score: f.elements.score.value,
-    food: f.elements.food.value,
-    service: f.elements.service.value,
-    value: f.elements.qp.value,
+    score: readVote(f, "score"),
+    food: readVote(f, "food"),
+    service: readVote(f, "service"),
+    value: readVote(f, "qp"),
     note: f.elements.note.value,
   };
+}
+
+function fillVote(f, name, v) {
+  const { base, mod } = splitVote(v);
+  f.elements[name].value = String(base);
+  f.elements[`${name}_mod`].value = mod;
 }
 
 function fillRatingForm(f, rating) {
@@ -640,10 +686,10 @@ function fillRatingForm(f, rating) {
   f.elements.visitedAt.value = todayISO();
   f.elements.price.value = String(findById(state.route.id)?.price ?? 0);
   if (!rating) return;
-  f.elements.score.value = String(rating.score ?? "");
-  f.elements.food.value = String(rating.food ?? "");
-  f.elements.service.value = String(rating.service ?? "");
-  f.elements.qp.value = String(rating.value ?? "");
+  fillVote(f, "score", rating.score);
+  fillVote(f, "food", rating.food);
+  fillVote(f, "service", rating.service);
+  fillVote(f, "qp", rating.value);
   f.elements.note.value = rating.note ?? "";
 }
 

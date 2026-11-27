@@ -15,8 +15,8 @@
 //   createdAt: <timestamp>,
 //   ratings: {                     // un voto per persona, indicizzato per uid
 //     "<uid>": {
-//       score: 8,                  // voto complessivo 1–10 (obbligatorio)
-//       food: 9, service: 7, value: 8,   // facoltativi, 1–10 oppure null
+//       score: 8.75,               // voto complessivo 1–10 a quarti di punto (8.75 = "9-")
+//       food: 9, service: 7, value: 8.5, // cibo, servizio, qualità/prezzo (stessa scala)
 //       again: "yes",              // ci torneresti? "yes" | "maybe" | "no" | null
 //       note: "Tortellini top",
 //       name: "Mario Rossi",       // nome Google di chi ha votato
@@ -35,6 +35,36 @@ function intInRange(v, min, max) {
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
+// Voti a quarti di punto, come a scuola: 9- = 8,75 · 9+ = 9,25 · 9½ = 9,5.
+function voteInRange(v) {
+  if (v === "" || v == null) return null;
+  const n = Number(v);
+  return Number.isFinite(n) && Number.isInteger(n * 4) && n >= 1 && n <= 10 ? n : null;
+}
+
+// Un voto singolo scritto "alla vostra maniera": 9, 9+, 9-, 9½.
+export function formatVote(n) {
+  if (n == null) return "–";
+  const base = Math.floor(n);
+  const frac = n - base;
+  if (frac === 0.25) return `${base}+`;
+  if (frac === 0.5) return `${base}½`;
+  if (frac === 0.75) return `${base + 1}-`;
+  return String(Math.round(n * 10) / 10).replace(".", ",");
+}
+
+// Da voto a (numero, ritocco) per i bottoni, e viceversa.
+export const VOTE_MODS = { minus: -0.25, half: 0.5, plus: 0.25 };
+export function splitVote(n) {
+  if (n == null) return { base: "", mod: "" };
+  const base = Math.floor(n);
+  const frac = n - base;
+  if (frac === 0.25) return { base, mod: "plus" };
+  if (frac === 0.5) return { base, mod: "half" };
+  if (frac === 0.75) return { base: base + 1, mod: "minus" };
+  return { base, mod: "" };
+}
+
 // Normalizza i dati del form "ristorante" prima di salvarli.
 export function cleanInfo(f) {
   return {
@@ -50,10 +80,10 @@ export function cleanInfo(f) {
 // Normalizza un voto prima di salvarlo.
 export function cleanRating(x) {
   return {
-    score: intInRange(x.score, 1, 10),
-    food: intInRange(x.food, 1, 10),
-    service: intInRange(x.service, 1, 10),
-    value: intInRange(x.value, 1, 10),
+    score: voteInRange(x.score),
+    food: voteInRange(x.food),
+    service: voteInRange(x.service),
+    value: voteInRange(x.value),
     again: Object.hasOwn(AGAIN_LABELS, x.again ?? "") ? x.again : null,
     note: str(x.note, 500),
   };

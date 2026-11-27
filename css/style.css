@@ -197,7 +197,25 @@ main { max-width: 640px; margin: 0 auto; padding: 18px 16px 104px; }
 
 .page-head { margin: 4px 2px 16px; text-align: center; }
 .page-head h2 { font-size: 1.8rem; }
-.page-head p { margin: 2px 0 0; font-size: 0.95rem; }
+.page-head p {
+  margin: 6px auto 0;
+  max-width: 34ch;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.02rem;
+  line-height: 1.45;
+  white-space: pre-line;   /* le due righe della frase */
+  text-wrap: balance;
+}
+.page-head::after {        /* piccolo ornamento dorato sotto la frase */
+  content: "";
+  display: block;
+  width: 56px;
+  height: 2px;
+  margin: 12px auto 0;
+  border-radius: 2px;
+  background: var(--gold-grad);
+}
 
 /* ---------- login ---------- */
 
@@ -528,3 +546,7 @@ input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--g
 /* voto complessivo in risalto: bordo crema */
 .pills-score[data-name="score"] .pill span { border: 2px solid var(--cream-edge); }
 .pills-score[data-name="score"] .pill input:checked + span { border-color: var(--cream-edge); }
+
+/* ritocco – ½ + sotto i numeri */
+.pills-mod { justify-content: center; gap: 8px; margin-top: 2px; }
+.pills-mod .pill span { min-width: 48px; padding: 4px 12px; font-size: 1rem; }
