@@ -1,0 +1,6 @@
+# Solo i file dell'app vanno su GitHub. Restano solo sul Mac:
+.DS_Store
+.claude/
+.phonetest/
+README.md
+firestore.rules

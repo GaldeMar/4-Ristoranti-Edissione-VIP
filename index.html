@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c2410c">
+  <title>I nostri ristoranti</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍝</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand"><span aria-hidden="true">🍝</span> I nostri ristoranti</a>
+    <div id="user-box" hidden>
+      <span id="user-name"></span>
+      <button id="logout-btn" class="btn btn-ghost btn-small">Esci</button>
+    </div>
+  </header>
+  <p id="demo-banner" class="demo-banner" hidden>Modalità demo: i dati sono finti e spariscono ricaricando la pagina.</p>
+
+  <main>
+    <!-- Caricamento iniziale (mentre Firebase controlla se sei loggato) -->
+    <section id="view-loading" class="view">
+      <p class="muted center">Caricamento…</p>
+    </section>
+
+    <!-- Login -->
+    <section id="view-login" class="view center" hidden>
+      <p class="login-emoji" aria-hidden="true">🍝🍣🍕</p>
+      <p>Accedi per vedere e votare i vostri ristoranti.</p>
+      <form id="email-form" class="card form login-form">
+        <label class="field"><span>Email</span>
+          <input name="email" type="email" autocomplete="username" required>
+        </label>
+        <label class="field"><span>Password</span>
+          <input name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <button class="btn btn-primary">Entra</button>
+        <button type="button" id="reset-btn" class="link-btn">Password dimenticata?</button>
+      </form>
+      <p id="login-error" class="error" role="alert" hidden></p>
+      <p id="login-info" class="muted" hidden></p>
+      <p class="divider"><span>oppure</span></p>
+      <button id="login-btn" class="btn btn-secondary">Accedi con Google</button>
+    </section>
+
+    <!-- App -->
+    <section id="view-app" class="view" hidden>
+      <p id="app-error" class="error" role="alert" hidden></p>
+
+      <!-- Classifica -->
+      <div id="screen-list" class="screen">
+        <div class="toolbar">
+          <input id="search" type="search" placeholder="Cerca per nome, città, cucina…" autocomplete="off" aria-label="Cerca">
+          <div class="filters">
+            <select id="sort" aria-label="Ordina per">
+              <option value="avg">Voto più alto</option>
+              <option value="visited">Visitati di recente</option>
+              <option value="added">Aggiunti di recente</option>
+              <option value="name">Nome A–Z</option>
+            </select>
+            <select id="filter-cuisine" aria-label="Cucina"></select>
+            <select id="filter-city" aria-label="Città"></select>
+            <label class="toggle"><input id="filter-tovote" type="checkbox"> Da votare</label>
+          </div>
+        </div>
+        <p id="list-summary" class="summary"></p>
+        <ol id="restaurant-list" class="restaurant-list"></ol>
+        <a href="#/nuovo" class="fab">＋ Aggiungi</a>
+      </div>
+
+      <!-- Dettaglio ristorante -->
+      <div id="screen-detail" class="screen" hidden>
+        <a href="#/" class="back">← Tutti i ristoranti</a>
+        <div id="detail-info"></div>
+
+        <h3 id="rating-title" class="section-title">Il tuo voto</h3>
+        <form id="rating-form" class="card form">
+          <fieldset class="field">
+            <legend>Voto complessivo *</legend>
+            <div id="score-pills" class="pills pills-score"></div>
+          </fieldset>
+          <div class="row row-3">
+            <label class="field"><span>Cibo</span><select name="food" class="sub-score"></select></label>
+            <label class="field"><span>Servizio</span><select name="service" class="sub-score"></select></label>
+            <label class="field"><span>Qualità/prezzo</span><select name="qp" class="sub-score"></select></label>
+          </div>
+          <fieldset class="field">
+            <legend>Ci torneresti?</legend>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="again" value="yes"><span>👍 Sì</span></label>
+              <label class="pill"><input type="radio" name="again" value="maybe"><span>🤔 Forse</span></label>
+              <label class="pill"><input type="radio" name="again" value="no"><span>👎 No</span></label>
+            </div>
+          </fieldset>
+          <label class="field"><span>Nota</span>
+            <textarea name="note" rows="2" maxlength="500" placeholder="Cosa avete preso, cosa vi è piaciuto…"></textarea>
+          </label>
+          <div class="form-actions">
+            <span id="rating-status" class="status" aria-live="polite"></span>
+            <button class="btn btn-primary">Salva voto</button>
+          </div>
+        </form>
+
+        <div class="detail-actions">
+          <a id="edit-link" href="#/" class="btn btn-secondary">✏️ Modifica dati</a>
+          <button id="delete-btn" class="btn btn-danger">Elimina</button>
+        </div>
+      </div>
+
+      <!-- Nuovo / modifica ristorante -->
+      <div id="screen-form" class="screen" hidden>
+        <a id="form-back" href="#/" class="back">← Indietro</a>
+        <h2 id="form-title">Nuovo ristorante</h2>
+        <form id="info-form" class="card form">
+          <label class="field"><span>Nome *</span>
+            <input name="name" required maxlength="100" autocomplete="off">
+          </label>
+          <div class="row">
+            <label class="field"><span>Città / zona</span>
+              <input name="city" list="dl-city" maxlength="60" autocomplete="off">
+            </label>
+            <label class="field"><span>Cucina</span>
+              <input name="cuisine" list="dl-cuisine" maxlength="60" placeholder="es. pizza, giapponese" autocomplete="off">
+            </label>
+          </div>
+          <fieldset class="field">
+            <legend>Prezzo</legend>
+            <div class="pills">
+              <label class="pill"><input type="radio" name="price" value="0"><span>—</span></label>
+              <label class="pill"><input type="radio" name="price" value="1"><span>€</span></label>
+              <label class="pill"><input type="radio" name="price" value="2"><span>€€</span></label>
+              <label class="pill"><input type="radio" name="price" value="3"><span>€€€</span></label>
+              <label class="pill"><input type="radio" name="price" value="4"><span>€€€€</span></label>
+            </div>
+          </fieldset>
+          <div class="row">
+            <label class="field"><span>Data della visita</span>
+              <input name="visitedAt" type="date">
+            </label>
+            <label class="field"><span>Indirizzo</span>
+              <input name="address" maxlength="200" autocomplete="off">
+            </label>
+          </div>
+          <div class="form-actions">
+            <span id="info-status" class="status" aria-live="polite"></span>
+            <a id="form-cancel" href="#/" class="btn btn-secondary">Annulla</a>
+            <button class="btn btn-primary">Salva</button>
+          </div>
+        </form>
+        <datalist id="dl-city"></datalist>
+        <datalist id="dl-cuisine"></datalist>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
