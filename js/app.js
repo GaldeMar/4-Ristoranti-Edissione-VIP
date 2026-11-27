@@ -650,8 +650,10 @@ for (const slot of document.querySelectorAll(".rating-fields")) {
   }
 }
 
-// Tutti e quattro i voti sono obbligatori: restituisce quelli che mancano.
-const RATING_LABELS = [["score", "Voto complessivo"], ["food", "Cibo"], ["service", "Servizio"], ["value", "Qualità/prezzo"]];
+// I voti obbligatori: restituisce quelli che mancano.
+// Per ora solo il voto complessivo. Per riattivare i voti parziali: rimettere i gruppi
+// food/service/qp nel <template id="tpl-rating"> e le voci qui e in readRating/fillRatingForm.
+const RATING_LABELS = [["score", "Voto complessivo"]];
 function missingVotes(rating) {
   return RATING_LABELS.filter(([k]) => !rating[k]).map(([, label]) => label);
 }
@@ -667,9 +669,6 @@ function readVote(f, name) {
 function readRating(f) {
   return {
     score: readVote(f, "score"),
-    food: readVote(f, "food"),
-    service: readVote(f, "service"),
-    value: readVote(f, "qp"),
     note: f.elements.note.value,
   };
 }
@@ -687,9 +686,6 @@ function fillRatingForm(f, rating) {
   f.elements.price.value = String(findById(state.route.id)?.price ?? 0);
   if (!rating) return;
   fillVote(f, "score", rating.score);
-  fillVote(f, "food", rating.food);
-  fillVote(f, "service", rating.service);
-  fillVote(f, "qp", rating.value);
   f.elements.note.value = rating.note ?? "";
 }
 
@@ -786,7 +782,7 @@ $("info-form").addEventListener("submit", async (e) => {
     rating = readRating(f);
     const missing = missingVotes(rating);
     if (missing.length) {
-      status.textContent = `Per entrare nella Hall of Fame servono tutti i voti. Manca: ${missing.join(", ")}.`;
+      status.textContent = "Per entrare nella Hall of Fame serve il tuo voto.";
       f.querySelector(".pills-score").scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
