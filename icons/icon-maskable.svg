@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx=".5" cy=".42" r=".75">
+      <stop offset="0" stop-color="#2c2643"/><stop offset="1" stop-color="#17142a"/>
+    </radialGradient>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="110" x2="0" y2="400">
+      <stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/><g transform="translate(256 256) scale(.8) translate(-256 -256)">
+    <circle cx="256" cy="256" r="132" fill="none" stroke="url(#gold)" stroke-width="18"/>
+    <circle cx="256" cy="256" r="100" fill="#fde68a" opacity=".1"/>
+    <path transform="translate(256 258) scale(.3) translate(-256 -261)" fill="url(#gold)"
+      d="M256 430 C 120 340 70 270 70 195 C 70 135 115 92 172 92 C 210 92 240 112 256 142 C 272 112 302 92 340 92 C 397 92 442 135 442 195 C 442 270 392 340 256 430 Z"/>
+    <g fill="url(#gold)" transform="translate(92 256) scale(.78)">
+      <rect x="-34" y="-150" width="12" height="78" rx="6"/>
+      <rect x="-15" y="-150" width="12" height="78" rx="6"/>
+      <rect x="3" y="-150" width="12" height="78" rx="6"/>
+      <rect x="22" y="-150" width="12" height="78" rx="6"/>
+      <path d="M-34 -86 H34 V-76 Q34 -40 0 -34 Q-34 -40 -34 -76 Z"/>
+      <rect x="-11" y="-46" width="22" height="196" rx="11"/>
+    </g>
+    <g fill="url(#gold)" transform="translate(420 256) scale(.78)">
+      <path d="M-11 -150 C 28 -128 32 -60 24 -14 L-11 -14 Z"/>
+      <rect x="-11" y="-30" width="22" height="180" rx="11"/>
+    </g>
+  </g>
+</svg>
