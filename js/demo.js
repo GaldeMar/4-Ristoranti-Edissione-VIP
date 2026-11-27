@@ -14,7 +14,10 @@ const daysAgo = (n) => {
 const iso = (d) => d.toISOString().slice(0, 10);
 
 function sample(id, info, days, ratings) {
-  return { id, ...cleanInfo({ ...info, visitedAt: iso(daysAgo(days)) }), ratings, createdBy: ME.uid, createdAt: daysAgo(days) };
+  return { id, ...cleanInfo({ ...info, visitedAt: iso(daysAgo(days)) }), status: "tried", ratings, createdBy: ME.uid, createdByName: "Demo", createdAt: daysAgo(days) };
+}
+function wish(id, info, days, byMe) {
+  return { id, ...cleanInfo(info), status: "todo", ratings: {}, createdBy: byMe ? ME.uid : OTHER, createdByName: byMe ? "Demo" : "Alex", createdAt: daysAgo(days) };
 }
 const vote = (name, score, extra = {}) => ({ ...cleanRating({ score, ...extra }), name, updatedAt: new Date() });
 
@@ -34,6 +37,8 @@ let data = [
     [ME.uid]: vote("Demo", 5, { food: 6, service: 4, again: "no" }),
     [OTHER]: vote("Alex", 6, { again: "no" }),
   }),
+  wish("t1", { name: "Ramen Ichiban", city: "Milano", cuisine: "Giapponese" }, 2, false),
+  wish("t2", { name: "Agriturismo Le Querce", city: "Colli Bolognesi", cuisine: "Emiliana" }, 9, true),
 ];
 
 let current = ME;
@@ -64,9 +69,10 @@ export function watchRestaurants(onChange) {
   return () => listeners.delete(onChange);
 }
 
-export async function addRestaurant(fields, user) {
+export async function addRestaurant(fields, user, { status = "tried", rating = null } = {}) {
   const id = `r${Date.now()}`;
-  data.unshift({ id, ...cleanInfo(fields), ratings: {}, createdBy: user.uid, createdAt: new Date() });
+  const ratings = rating ? { [user.uid]: { ...cleanRating(rating), name: user.displayName, updatedAt: new Date() } } : {};
+  data.unshift({ id, ...cleanInfo(fields), status, ratings, createdBy: user.uid, createdByName: user.displayName, createdAt: new Date() });
   emit();
   return id;
 }
@@ -78,6 +84,25 @@ export async function updateRestaurant(id, fields) {
 
 export async function deleteRestaurant(id) {
   data = data.filter((r) => r.id !== id);
+  emit();
+}
+
+export async function promoteRestaurant(id, user, rating, visitedAt, price) {
+  const r = find(id);
+  const info = cleanInfo({ visitedAt, price });
+  r.status = "tried";
+  r.visitedAt = info.visitedAt;
+  r.price = info.price;
+  r.ratings[user.uid] = { ...cleanRating(rating), name: user.displayName, updatedAt: new Date() };
+  emit();
+}
+
+export async function setDisplayName(name) { ME.displayName = name.trim().slice(0, 30); }
+export async function renameEverywhere(user) {
+  for (const r of data) {
+    if (r.ratings[user.uid]) r.ratings[user.uid].name = user.displayName;
+    if (r.createdBy === user.uid) r.createdByName = user.displayName;
+  }
   emit();
 }
 

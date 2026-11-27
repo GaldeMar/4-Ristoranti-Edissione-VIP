@@ -9,7 +9,9 @@
 //   price:     2,                  // 0 = non indicato, 1–4 = € … €€€€
 //   visitedAt: "2026-11-20",       // "" se non indicata
 //   address:   "Via Roma 1",
+//   status:    "tried",           // "tried" = Hall of Fame, "todo" = da provare (assente = "tried")
 //   createdBy: "<uid>",
+//   createdByName: "Mario",
 //   createdAt: <timestamp>,
 //   ratings: {                     // un voto per persona, indicizzato per uid
 //     "<uid>": {
@@ -72,9 +74,17 @@ export function againSummary(r) {
   return { key: "maybe", label: "Forse ci torneremmo" };
 }
 
+// "Mario Rossi" → "Mario"; se manca il nome e c'è solo l'email, usa la parte prima della @.
 export function firstName(name) {
-  return String(name || "").trim().split(/\s+/)[0] || "?";
+  return String(name || "").split("@")[0].trim().split(/\s+/)[0] || "?";
 }
+
+export const isTodo = (r) => r.status === "todo";
+
+// Siamo in due: un posto è "completo" quando ha due voti.
+export const PEOPLE = 2;
+export const ratingCount = (r) => Object.keys(r.ratings || {}).length;
+export const isMissingVotes = (r) => ratingCount(r) < PEOPLE;
 
 // Timestamp Firestore, Date o null (scrittura non ancora confermata = "adesso").
 export function toMillis(ts) {

@@ -1,17 +1,20 @@
 // Collega interfaccia, login e database.
 // Navigazione con l'hash dell'indirizzo, così il tasto "indietro" del telefono funziona:
-//   #/            classifica
-//   #/r/<id>      dettaglio ristorante + il tuo voto
-//   #/nuovo       nuovo ristorante
-//   #/modifica/<id>
+//   #/                Hall of Fame (posti provati, con voto)
+//   #/da-provare      lista dei posti da provare
+//   #/grazie          ringraziamenti
+//   #/r/<id>          scheda di un posto (voto, o promozione se "da provare")
+//   #/nuovo/hof       nuovo posto nella Hall of Fame (voto obbligatorio)
+//   #/nuovo/todo      nuovo posto da provare
+//   #/modifica/<id>   modifica dei dati
 // Il render usa sempre textContent (mai innerHTML con dati utente).
 import {
-  AGAIN_LABELS,
   averageScore,
-  againSummary,
   firstName,
   formatDate,
   formatScore,
+  isMissingVotes,
+  isTodo,
   normalize,
   priceLabel,
   scoreTier,
@@ -40,10 +43,32 @@ const state = {
   user: null,
   restaurants: [],
   loaded: false,
-  route: { name: "list", id: null },
+  route: { name: "list", mode: "hof", id: null },
   formsFilled: false, // i form si compilano una volta sola per pagina, per non perdere ciò che stai scrivendo
+  promoting: false,   // nella scheda di un "da provare": modulo voto aperto
 };
-const filters = { q: "", sort: "avg", cuisine: "", city: "", toVote: false };
+
+// Ricerca per pagina; nella Hall of Fame anche l'ordine (migliori o peggiori prima).
+const listState = {
+  hof: { q: "", bestFirst: true },
+  todo: { q: "" },
+};
+
+const LIST_TEXT = {
+  hof: {
+    title: "🏆 Hall of Fame",
+    sub: "I posti che abbiamo provato, dal migliore al… meno migliore.",
+    empty: "Ancora nessun posto nella Hall of Fame. Aggiungine uno, o promuovine uno dalla lista «Da provare».",
+    fab: "#/nuovo/hof",
+  },
+  todo: {
+    title: "📝 Da provare",
+    sub: "La lista dei desideri: posti che prima o poi dobbiamo provare.",
+    empty: "La lista è vuota. Aggiungi i posti che volete provare!",
+    fab: "#/nuovo/todo",
+  },
+};
+
 let stopWatching = null;
 
 // ---------- utilità ----------
@@ -56,7 +81,9 @@ function el(tag, className, text) {
 }
 
 function showView(name) {
-  for (const v of ["loading", "login", "app"]) $(`view-${v}`).hidden = v !== name;
+  for (const v of ["loading", "login", "name", "app"]) $(`view-${v}`).hidden = v !== name;
+  $("topbar").hidden = name !== "app"; // la barra in alto solo dentro l'app
+  if (name !== "app") closeMenu();
 }
 
 function showError(target, message) {
@@ -72,7 +99,10 @@ function fail(err, message) {
 
 const me = () => state.user?.uid;
 const findById = (id) => state.restaurants.find((r) => r.id === id);
+const modeOf = (r) => (isTodo(r) ? "todo" : "hof");
+const itemsOf = (mode) => state.restaurants.filter((r) => modeOf(r) === mode);
 const personLabel = (uid, rating) => (uid === me() ? "Tu" : firstName(rating.name));
+const detailHref = (id) => `#/r/${enc(id)}`;
 
 // I miei voti prima, poi quelli dell'altra persona.
 function sortedRatings(r) {
@@ -83,10 +113,28 @@ function scoreBadge(n, extraClass = "") {
   return el("span", `score score-${scoreTier(n)} ${extraClass}`.trim(), formatScore(n));
 }
 
+// Al posto del voto quando manca almeno uno dei due voti.
+function missingBadge() {
+  const b = el("span", "score score-missing", "!");
+  b.title = "Manca un voto";
+  b.setAttribute("aria-label", "Manca un voto");
+  return b;
+}
+
+// Link di ricerca: nome + indirizzo + città. Sui dispositivi Apple anche l'app Mappe.
+const IS_APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+function mapsLinks(r) {
+  const q = enc([r.name, r.address, r.city].filter(Boolean).join(", "));
+  const links = [];
+  if (IS_APPLE) links.push(["Apri in Mappe", `https://maps.apple.com/?q=${q}`]);
+  links.push([IS_APPLE ? "Google Maps" : "Apri in Google Maps", `https://www.google.com/maps/search/?api=1&query=${q}`]);
+  return links;
+}
+
 // Valori distinti (ignorando maiuscole/accenti) per filtri e suggerimenti.
-function distinct(field) {
+function distinct(field, items) {
   const seen = new Map();
-  for (const r of state.restaurants) {
+  for (const r of items) {
     const v = (r[field] || "").trim();
     if (v && !seen.has(normalize(v))) seen.set(normalize(v), v);
   }
@@ -162,7 +210,7 @@ $("reset-btn").addEventListener("click", async () => {
 
 $("logout-btn").addEventListener("click", () => api.logout());
 
-api.watchAuth(async (user) => {
+api.watchAuth((user) => {
   stopWatching?.();
   stopWatching = null;
   state.restaurants = [];
@@ -170,22 +218,17 @@ api.watchAuth(async (user) => {
 
   if (!user) {
     state.user = null;
-    $("user-box").hidden = true;
     showView("login");
     return;
   }
 
   state.user = user;
-  $("user-name").textContent = firstName(user.displayName || user.email);
-  $("user-box").hidden = false;
-  showView("app");
-  enterRoute();
-
   stopWatching = api.watchRestaurants(
     (list) => {
       state.restaurants = list;
       state.loaded = true;
       refreshChoices();
+      updateCounts();
       render();
     },
     async (err) => {
@@ -199,34 +242,145 @@ api.watchAuth(async (user) => {
       fail(err, "Impossibile leggere i dati. Riprova più tardi.");
     },
   );
+
+  if (!user.displayName) {
+    showView("name");
+    return;
+  }
+  showApp();
 });
+
+function showApp() {
+  updateUserName();
+  showView("app");
+  enterRoute();
+}
+
+// Aggiorna il nome nei voti già dati (aspetta che i dati siano arrivati).
+async function syncMyName() {
+  for (let i = 0; i < 50 && !state.loaded; i++) await new Promise((r) => setTimeout(r, 200));
+  try {
+    await api.renameEverywhere(state.user, state.restaurants);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function updateUserName() {
+  $("user-name").textContent = firstName(state.user.displayName || state.user.email);
+}
+
+// Primo accesso: nome da mostrare accanto ai voti.
+$("name-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.currentTarget;
+  const name = f.elements.name.value.trim();
+  if (!name) return;
+  const btn = f.querySelector("button");
+  btn.disabled = true;
+  try {
+    await api.setDisplayName(name);
+    showError($("name-error"), "");
+    showApp();
+    syncMyName();
+  } catch (err) {
+    console.error(err);
+    showError($("name-error"), "Non sono riuscito a salvare il nome. Riprova.");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("rename-btn").addEventListener("click", async () => {
+  const name = prompt("Come vuoi chiamarti nell'app?", state.user.displayName || "")?.trim();
+  if (!name) return;
+  try {
+    await api.setDisplayName(name);
+    updateUserName();
+    await syncMyName();
+  } catch (err) {
+    fail(err, "Non sono riuscito a cambiare il nome.");
+  }
+});
+
+// ---------- menu laterale ----------
+
+function openMenu() {
+  $("drawer").classList.add("open");
+  $("drawer-backdrop").classList.add("open");
+  $("menu-btn").setAttribute("aria-expanded", "true");
+  $("drawer").querySelector(".nav-link").focus();
+}
+
+function closeMenu() {
+  if (!$("drawer").classList.contains("open")) return;
+  $("drawer").classList.remove("open");
+  $("drawer-backdrop").classList.remove("open");
+  $("menu-btn").setAttribute("aria-expanded", "false");
+}
+
+$("menu-btn").addEventListener("click", () => ($("drawer").classList.contains("open") ? closeMenu() : openMenu()));
+$("drawer-backdrop").addEventListener("click", closeMenu);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+// Toccare la voce della pagina in cui sei già chiude comunque il menu.
+for (const a of document.querySelectorAll(".nav-link")) a.addEventListener("click", closeMenu);
+
+function updateCounts() {
+  $("count-hof").textContent = String(itemsOf("hof").length);
+  $("count-todo").textContent = String(itemsOf("todo").length);
+}
+
+function currentSection() {
+  const { name, mode, id } = state.route;
+  if (name === "thanks") return "thanks";
+  if (name === "list") return mode;
+  const r = id ? findById(id) : null;
+  return r ? modeOf(r) : mode;
+}
+
+function updateNavActive() {
+  const section = currentSection();
+  for (const a of document.querySelectorAll(".nav-link")) {
+    if (a.dataset.section === section) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+}
 
 // ---------- navigazione ----------
 
 function parseRoute() {
   const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
   if (a === "r" && b) return { name: "detail", id: decodeURIComponent(b) };
-  if (a === "nuovo") return { name: "form", id: null };
+  if (a === "nuovo") return { name: "form", id: null, mode: b === "todo" ? "todo" : "hof" };
   if (a === "modifica" && b) return { name: "form", id: decodeURIComponent(b) };
-  return { name: "list", id: null };
+  if (a === "da-provare") return { name: "list", mode: "todo" };
+  if (a === "grazie") return { name: "thanks" };
+  return { name: "list", mode: "hof" };
 }
 
 function enterRoute() {
   state.route = parseRoute();
   state.formsFilled = false;
+  state.promoting = false;
   $("detail-info").replaceChildren();
   showError($("app-error"), "");
+  closeMenu();
+  if (state.route.name === "list") syncListControls();
   render();
   window.scrollTo(0, 0);
 }
 
-window.addEventListener("hashchange", enterRoute);
+window.addEventListener("hashchange", () => {
+  if (state.user && !$("view-app").hidden) enterRoute();
+});
 
 function render() {
   if (!state.user) return;
   const { name, id } = state.route;
-  for (const s of ["list", "detail", "form"]) $(`screen-${s}`).hidden = s !== name;
+  for (const s of ["list", "detail", "form", "thanks"]) $(`screen-${s}`).hidden = s !== name;
+  updateNavActive();
 
+  if (name === "thanks") return;
   if (name === "list") return renderList();
   if (id && !state.loaded) return; // aspetto i dati
 
@@ -239,47 +393,48 @@ function render() {
 
   if (name === "detail") {
     renderDetail(r);
-    if (!state.formsFilled) fillRatingForm(r);
+    if (!state.formsFilled) fillRatingForm($("rating-form"), r.ratings?.[me()]);
   } else if (!state.formsFilled) {
     fillInfoForm(r);
   }
   state.formsFilled = true;
 }
 
-// ---------- classifica ----------
+// ---------- elenchi ----------
 
 const byName = (a, b) => a.name.localeCompare(b.name, "it", { sensitivity: "base" });
-const SORTERS = {
-  avg: (a, b) => (averageScore(b) ?? -1) - (averageScore(a) ?? -1) || byName(a, b),
-  visited: (a, b) => (b.visitedAt || "").localeCompare(a.visitedAt || "") || toMillis(b.createdAt) - toMillis(a.createdAt),
-  added: (a, b) => toMillis(b.createdAt) - toMillis(a.createdAt),
-  name: byName,
-};
+const newestFirst = (a, b) => toMillis(b.createdAt) - toMillis(a.createdAt);
+const bestFirst = (a, b) => (averageScore(b) ?? -1) - (averageScore(a) ?? -1) || byName(a, b);
 
-function fillSelect(select, allLabel, values, current) {
-  select.replaceChildren(new Option(allLabel, ""), ...values.map((v) => new Option(v, v)));
-  select.value = values.includes(current) ? current : "";
-  return select.value;
-}
+const listMode = () => state.route.mode || "hof";
 
-function fillDatalist(list, values) {
-  list.replaceChildren(...values.map((v) => new Option(v)));
-}
-
+// Suggerimenti per città e cucina nel modulo (da tutti i posti).
 function refreshChoices() {
-  const cuisines = distinct("cuisine");
-  const cities = distinct("city");
-  filters.cuisine = fillSelect($("filter-cuisine"), "Tutte le cucine", cuisines, filters.cuisine);
-  filters.city = fillSelect($("filter-city"), "Tutte le città", cities, filters.city);
-  fillDatalist($("dl-cuisine"), cuisines);
-  fillDatalist($("dl-city"), cities);
+  $("dl-cuisine").replaceChildren(...distinct("cuisine", state.restaurants).map((v) => new Option(v)));
+  $("dl-city").replaceChildren(...distinct("city", state.restaurants).map((v) => new Option(v)));
 }
 
-$("search").addEventListener("input", (e) => { filters.q = e.target.value; renderList(); });
-$("sort").addEventListener("change", (e) => { filters.sort = e.target.value; renderList(); });
-$("filter-cuisine").addEventListener("change", (e) => { filters.cuisine = e.target.value; renderList(); });
-$("filter-city").addEventListener("change", (e) => { filters.city = e.target.value; renderList(); });
-$("filter-tovote").addEventListener("change", (e) => { filters.toVote = e.target.checked; renderList(); });
+// Al cambio di pagina, titolo, ricerca e pulsanti si adattano a quella pagina.
+function syncListControls() {
+  const mode = listMode();
+  $("list-title").textContent = LIST_TEXT[mode].title;
+  $("list-sub").textContent = LIST_TEXT[mode].sub;
+  $("fab").href = LIST_TEXT[mode].fab;
+  $("search").value = listState[mode].q;
+  $("order-btn").hidden = mode !== "hof";
+  updateOrderButton();
+}
+
+function updateOrderButton() {
+  $("order-btn").textContent = listState.hof.bestFirst ? "↓ Migliori prima" : "↑ Peggiori prima";
+}
+
+$("search").addEventListener("input", (e) => { listState[listMode()].q = e.target.value; renderList(); });
+$("order-btn").addEventListener("click", () => {
+  listState.hof.bestFirst = !listState.hof.bestFirst;
+  updateOrderButton();
+  renderList();
+});
 
 function renderList() {
   const list = $("restaurant-list");
@@ -289,63 +444,85 @@ function renderList() {
     return;
   }
 
-  const q = normalize(filters.q);
-  const items = state.restaurants
-    .filter((r) =>
-      (!filters.cuisine || normalize(r.cuisine) === normalize(filters.cuisine)) &&
-      (!filters.city || normalize(r.city) === normalize(filters.city)) &&
-      (!filters.toVote || !r.ratings?.[me()]) &&
-      (!q || normalize([r.name, r.city, r.cuisine, r.address].join(" ")).includes(q)))
-    .sort(SORTERS[filters.sort]);
+  const mode = listMode();
+  const all = itemsOf(mode);
+  const q = normalize(listState[mode].q);
+  const found = all.filter((r) => !q || normalize([r.name, r.city, r.cuisine, r.address].join(" ")).includes(q));
 
-  const total = state.restaurants.length;
-  const toVote = state.restaurants.filter((r) => !r.ratings?.[me()]).length;
-  const parts = [items.length === total ? `${total} ristorant${total === 1 ? "e" : "i"}` : `${items.length} di ${total}`];
-  if (toVote) parts.push(`${toVote} da votare`);
+  const total = all.length;
+  const parts = [found.length === total ? `${total} post${total === 1 ? "o" : "i"}` : `${found.length} di ${total}`];
+  const waiting = mode === "hof" ? all.filter(isMissingVotes).length : 0;
+  if (waiting) parts.push(`${waiting} in attesa di voto`);
   $("list-summary").textContent = total ? parts.join(" · ") : "";
 
   if (total === 0) {
-    list.append(el("li", "empty", "Nessun ristorante ancora. Tocca «＋ Aggiungi» per inserire il primo!"));
+    list.append(el("li", "empty", LIST_TEXT[mode].empty));
     return;
   }
-  if (items.length === 0) {
-    list.append(el("li", "empty", "Nessun ristorante con questi filtri."));
+  if (found.length === 0) {
+    list.append(el("li", "empty", "Nessun posto trovato."));
     return;
   }
 
-  const ranked = filters.sort === "avg";
-  items.forEach((r, i) => list.append(card(r, ranked && averageScore(r) != null ? i + 1 : null)));
+  if (mode === "todo") {
+    for (const r of found.sort(newestFirst)) list.append(card(r));
+    return;
+  }
+
+  // Hall of Fame: in cima chi aspetta ancora un voto, poi la classifica.
+  const missing = found.filter(isMissingVotes).sort(newestFirst);
+  const ranked = found.filter((r) => !isMissingVotes(r)).sort(bestFirst);
+  // la posizione in classifica è sempre quella "dal migliore", anche quando l'ordine è invertito
+  const rankOf = new Map(all.filter((r) => !isMissingVotes(r)).sort(bestFirst).map((r, i) => [r.id, i + 1]));
+  if (!listState.hof.bestFirst) ranked.reverse();
+  for (const r of missing) list.append(card(r));
+  for (const r of ranked) list.append(card(r, rankOf.get(r.id)));
+}
+
+function ideaLabel(r) {
+  if (!r.createdBy) return null;
+  if (r.createdBy === me()) return "💡 Idea tua";
+  return r.createdByName ? `💡 Idea di ${firstName(r.createdByName)}` : null;
 }
 
 function card(r, rank) {
+  const todo = isTodo(r);
   const li = el("li");
-  const a = el("a", "rc");
-  a.href = `#/r/${enc(r.id)}`;
+  const a = el("a", `rc${todo ? " rc-todo" : ""}`);
+  a.href = detailHref(r.id);
 
   const main = el("div", "rc-main");
   const title = el("span", "rc-name");
-  if (rank) title.append(el("span", "rc-rank", `${rank}.`));
+  if (rank) title.append(el("span", "rc-rank", ["🥇", "🥈", "🥉"][rank - 1] ?? `${rank}.`));
   title.append(r.name);
   main.append(title);
 
-  const meta = [r.city, r.cuisine, priceLabel(r.price), formatDate(r.visitedAt, true)].filter(Boolean).join(" · ");
+  const meta = [r.city, r.cuisine, priceLabel(r.price), todo ? "" : formatDate(r.visitedAt, true)].filter(Boolean).join(" · ");
   if (meta) main.append(el("span", "rc-meta", meta));
 
   const chips = el("span", "chips");
-  for (const [uid, rt] of sortedRatings(r)) chips.append(el("span", "chip", `${personLabel(uid, rt)} ${rt.score}`));
-  if (!r.ratings?.[me()]) chips.append(el("span", "chip chip-todo", "Da votare"));
-  const again = againSummary(r);
-  if (again) chips.append(el("span", `chip chip-${again.key}`, again.label));
-  main.append(chips);
+  if (todo) {
+    const idea = ideaLabel(r);
+    if (idea) chips.append(el("span", "chip", idea));
+  } else {
+    for (const [uid, rt] of sortedRatings(r)) chips.append(el("span", "chip", `${personLabel(uid, rt)} ${rt.score}`));
+    if (!r.ratings?.[me()]) chips.append(el("span", "chip chip-todo", "Da votare"));
+  }
+  if (chips.childElementCount) main.append(chips);
 
-  a.append(main, scoreBadge(averageScore(r)));
+  a.append(main, todo ? el("span", "rc-chevron", "›") : isMissingVotes(r) ? missingBadge() : scoreBadge(averageScore(r)));
   li.append(a);
   return li;
 }
 
-// ---------- dettaglio ----------
+// ---------- scheda ----------
 
 function renderDetail(r) {
+  const todo = isTodo(r);
+  const mine = r.ratings?.[me()];
+  $("detail-back").href = todo ? "#/da-provare" : "#/";
+  $("detail-back").textContent = todo ? "← Da provare" : "← Hall of Fame";
+
   const box = $("detail-info");
   box.replaceChildren();
 
@@ -354,31 +531,49 @@ function renderDetail(r) {
   text.append(el("h2", null, r.name));
   const meta = [r.city, r.cuisine, priceLabel(r.price)].filter(Boolean).join(" · ");
   if (meta) text.append(el("p", "meta", meta));
-  if (r.visitedAt) text.append(el("p", "meta", `Visitato il ${formatDate(r.visitedAt)}`));
-  const maps = el("a", "maps", `📍 ${r.address || "Cerca su Google Maps"}`);
-  maps.href = `https://www.google.com/maps/search/?api=1&query=${enc([r.name, r.address, r.city].filter(Boolean).join(", "))}`;
-  maps.target = "_blank";
-  maps.rel = "noopener";
+  if (!todo && r.visitedAt) text.append(el("p", "meta", `Visitato il ${formatDate(r.visitedAt)}`));
+  if (r.address) text.append(el("p", "meta", `📍 ${r.address}`));
+  const maps = el("p", "maps");
+  for (const [label, href] of mapsLinks(r)) {
+    const a = el("a", "map-link", label);
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    maps.append(a);
+  }
   text.append(maps);
+  head.append(text);
 
-  const big = el("div", "score-big");
-  big.append(scoreBadge(averageScore(r)), el("small", null, "media"));
-  head.append(text, big);
+  if (todo) {
+    text.prepend(el("span", "todo-badge", "📝 Da provare"));
+  } else {
+    const big = el("div", "score-big");
+    if (isMissingVotes(r)) big.append(missingBadge(), el("small", null, mine ? "manca un voto" : "manca il tuo voto"));
+    else big.append(scoreBadge(averageScore(r)), el("small", null, "media"));
+    head.append(big);
+  }
   box.append(head);
 
-  const again = againSummary(r);
-  if (again) box.append(el("p", `chip chip-${again.key} chip-lg`, again.label));
-
-  const ratings = sortedRatings(r);
-  if (ratings.length === 0) {
-    box.append(el("p", "muted", "Nessun voto ancora: inizia tu!"));
+  if (todo) {
+    const idea = ideaLabel(r);
+    if (idea) box.append(el("p", "muted small", idea));
   } else {
-    const grid = el("div", "ratings-grid");
-    for (const [uid, rt] of ratings) grid.append(personCard(uid, rt));
-    box.append(grid);
+    const ratings = sortedRatings(r);
+    if (ratings.length === 0) {
+      box.append(el("p", "muted", "Nessun voto ancora: inizia tu!"));
+    } else {
+      const grid = el("div", "ratings-grid");
+      for (const [uid, rt] of ratings) grid.append(personCard(uid, rt));
+      box.append(grid);
+    }
   }
 
-  $("rating-title").textContent = r.ratings?.[me()] ? "Modifica il tuo voto" : "Il tuo voto";
+  // Voto: sempre per la Hall of Fame; per i "da provare" solo dopo "Ci siamo stati!"
+  $("promote-box").hidden = !todo || state.promoting;
+  $("rating-section").hidden = todo && !state.promoting;
+  $("promote-extra").hidden = !todo; // data e prezzo solo quando lo promuovi
+  $("rating-title").textContent = todo ? "Com'è andata?" : mine ? "Modifica il tuo voto" : "Il tuo voto";
+  $("rating-submit").textContent = todo ? "🏆 Salva e metti nella Hall of Fame" : "Salva voto";
   $("edit-link").href = `#/modifica/${enc(r.id)}`;
 }
 
@@ -393,69 +588,87 @@ function personCard(uid, rt) {
     .map(([k, v]) => `${k} ${v}`)
     .join(" · ");
   if (subs) c.append(el("p", "small muted", subs));
-  if (rt.again) {
-    const q = uid === me() ? "Ci torneresti" : "Ci tornerebbe";
-    c.append(el("p", "small", `${q}: ${AGAIN_LABELS[rt.again]}`));
-  }
   if (rt.note) c.append(el("p", "note", rt.note));
   return c;
 }
 
-// ---------- form voto ----------
+$("promote-btn").addEventListener("click", () => {
+  const r = findById(state.route.id);
+  if (!r) return;
+  state.promoting = true;
+  renderDetail(r);
+  $("rating-form").elements.visitedAt.value = todayISO();
+  $("rating-section").scrollIntoView({ behavior: "smooth", block: "start" });
+});
 
-(function buildRatingInputs() {
-  const pills = $("score-pills");
-  for (let i = 1; i <= 10; i++) {
-    const label = el("label", "pill");
-    const input = el("input");
-    input.type = "radio";
-    input.name = "score";
-    input.value = String(i);
-    label.append(input, el("span", null, String(i)));
-    pills.append(label);
-  }
-  for (const select of document.querySelectorAll(".sub-score")) {
-    select.append(new Option("—", ""));
-    for (let i = 10; i >= 1; i--) select.append(new Option(String(i), String(i)));
-  }
-})();
+// ---------- campi del voto (scheda e "nuovo nella Hall of Fame") ----------
 
-function fillRatingForm(r) {
-  const f = $("rating-form");
+for (const slot of document.querySelectorAll(".rating-fields")) {
+  slot.append($("tpl-rating").content.cloneNode(true));
+  for (const pills of slot.querySelectorAll(".pills-score")) {
+    for (let i = 1; i <= 10; i++) {
+      const label = el("label", "pill");
+      const input = el("input");
+      input.type = "radio";
+      input.name = pills.dataset.name;
+      input.value = String(i);
+      label.append(input, el("span", null, String(i)));
+      pills.append(label);
+    }
+  }
+}
+
+// Tutti e quattro i voti sono obbligatori: restituisce quelli che mancano.
+const RATING_LABELS = [["score", "Voto complessivo"], ["food", "Cibo"], ["service", "Servizio"], ["value", "Qualità/prezzo"]];
+function missingVotes(rating) {
+  return RATING_LABELS.filter(([k]) => !rating[k]).map(([, label]) => label);
+}
+
+function readRating(f) {
+  return {
+    score: f.elements.score.value,
+    food: f.elements.food.value,
+    service: f.elements.service.value,
+    value: f.elements.qp.value,
+    note: f.elements.note.value,
+  };
+}
+
+function fillRatingForm(f, rating) {
   f.reset();
   $("rating-status").textContent = "";
-  const mine = r.ratings?.[me()];
-  if (!mine) return;
-  f.elements.score.value = String(mine.score ?? "");
-  f.elements.food.value = String(mine.food ?? "");
-  f.elements.service.value = String(mine.service ?? "");
-  f.elements.qp.value = String(mine.value ?? "");
-  f.elements.again.value = mine.again ?? "";
-  f.elements.note.value = mine.note ?? "";
+  f.elements.visitedAt.value = todayISO();
+  f.elements.price.value = String(findById(state.route.id)?.price ?? 0);
+  if (!rating) return;
+  f.elements.score.value = String(rating.score ?? "");
+  f.elements.food.value = String(rating.food ?? "");
+  f.elements.service.value = String(rating.service ?? "");
+  f.elements.qp.value = String(rating.value ?? "");
+  f.elements.note.value = rating.note ?? "";
 }
 
 $("rating-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.currentTarget;
   const status = $("rating-status");
-  if (!f.elements.score.value) {
-    status.textContent = "Scegli un voto da 1 a 10.";
+  const r = findById(state.route.id);
+  if (!r) return;
+  const rating = readRating(f);
+  const missing = missingVotes(rating);
+  if (missing.length) {
+    status.textContent = `Manca: ${missing.join(", ")}.`;
     return;
   }
-  const rating = {
-    score: f.elements.score.value,
-    food: f.elements.food.value,
-    service: f.elements.service.value,
-    value: f.elements.qp.value,
-    again: f.elements.again.value,
-    note: f.elements.note.value,
-  };
-  const btn = f.querySelector("button");
+  const promoting = isTodo(r);
+  const btn = $("rating-submit");
   btn.disabled = true;
   status.textContent = "Salvataggio…";
   try {
-    await api.setRating(state.route.id, state.user, rating);
-    status.textContent = "Salvato ✓";
+    if (promoting) await api.promoteRestaurant(r.id, state.user, rating, f.elements.visitedAt.value, f.elements.price.value);
+    else await api.setRating(r.id, state.user, rating);
+    state.promoting = false;
+    render();
+    status.textContent = promoting ? "🏆 Benvenuto nella Hall of Fame!" : "Salvato ✓";
   } catch (err) {
     status.textContent = "";
     fail(err, "Voto non salvato. Riprova.");
@@ -466,56 +679,89 @@ $("rating-form").addEventListener("submit", async (e) => {
 
 $("delete-btn").addEventListener("click", async () => {
   const r = findById(state.route.id);
-  if (!r || !confirm(`Eliminare «${r.name}» con tutti i voti? Non si può annullare.`)) return;
+  if (!r || !confirm(`Eliminare «${r.name}»${isTodo(r) ? "" : " con tutti i voti"}? Non si può annullare.`)) return;
   try {
+    const back = isTodo(r) ? "#/da-provare" : "#/";
     await api.deleteRestaurant(r.id);
-    location.hash = "#/";
+    location.hash = back;
   } catch (err) {
     fail(err, "Eliminazione non riuscita.");
   }
 });
 
-// ---------- form ristorante (nuovo / modifica) ----------
+// ---------- modulo nuovo / modifica ----------
 
 function fillInfoForm(r) {
   const f = $("info-form");
   f.reset();
   $("info-status").textContent = "";
-  $("form-title").textContent = r ? "Modifica ristorante" : "Nuovo ristorante";
-  const back = r ? `#/r/${enc(r.id)}` : "#/";
+  const mode = r ? modeOf(r) : state.route.mode;
+  const newHof = !r && mode === "hof";
+
+  $("form-title").textContent = r
+    ? "Modifica"
+    : mode === "todo" ? "📝 Nuovo posto da provare" : "🏆 Nuovo nella Hall of Fame";
+  const back = r ? detailHref(r.id) : mode === "todo" ? "#/da-provare" : "#/";
   $("form-back").href = back;
   $("form-cancel").href = back;
+
+  // Data e prezzo si sanno solo dopo esserci stati: non per i "da provare".
+  $("visited-field").hidden = mode === "todo";
+  $("price-field").hidden = mode === "todo";
+  $("new-rating").hidden = !newHof;
+  $("info-submit").textContent = !r && mode === "todo" ? "Aggiungi alla lista" : "Salva";
 
   f.elements.name.value = r?.name ?? "";
   f.elements.city.value = r?.city ?? "";
   f.elements.cuisine.value = r?.cuisine ?? "";
   f.elements.address.value = r?.address ?? "";
   f.elements.price.value = String(r?.price ?? 0);
-  f.elements.visitedAt.value = r ? r.visitedAt || "" : todayISO();
+  f.elements.visitedAt.value = r ? r.visitedAt || "" : newHof ? todayISO() : "";
 }
 
 $("info-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.currentTarget;
-  const data = {
+  const status = $("info-status");
+  const r = state.route.id ? findById(state.route.id) : null;
+  const mode = r ? modeOf(r) : state.route.mode;
+  const info = {
     name: f.elements.name.value,
     city: f.elements.city.value,
     cuisine: f.elements.cuisine.value,
     address: f.elements.address.value,
-    price: f.elements.price.value,
-    visitedAt: f.elements.visitedAt.value,
+    price: mode === "todo" ? r?.price ?? 0 : f.elements.price.value,
+    visitedAt: mode === "todo" ? "" : f.elements.visitedAt.value,
   };
-  if (!data.name.trim()) return;
+  if (!info.name.trim()) return;
 
-  const btn = f.querySelector("button");
+  let rating = null;
+  if (!r && mode === "hof") {
+    rating = readRating(f);
+    const missing = missingVotes(rating);
+    if (missing.length) {
+      status.textContent = `Per entrare nella Hall of Fame servono tutti i voti. Manca: ${missing.join(", ")}.`;
+      f.querySelector(".pills-score").scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+  }
+
+  const btn = $("info-submit");
   btn.disabled = true;
-  $("info-status").textContent = "Salvataggio…";
+  status.textContent = "Salvataggio…";
   try {
-    const id = state.route.id ?? (await api.addRestaurant(data, state.user));
-    if (state.route.id) await api.updateRestaurant(id, data);
-    location.hash = `#/r/${enc(id)}`; // dopo l'aggiunta si va subito al voto
+    if (r) {
+      await api.updateRestaurant(r.id, info);
+      location.hash = detailHref(r.id);
+    } else if (mode === "todo") {
+      await api.addRestaurant(info, state.user, { status: "todo" });
+      location.hash = "#/da-provare";
+    } else {
+      const id = await api.addRestaurant(info, state.user, { status: "tried", rating });
+      location.hash = detailHref(id);
+    }
   } catch (err) {
-    $("info-status").textContent = "";
+    status.textContent = "";
     fail(err, "Salvataggio non riuscito. Riprova.");
   } finally {
     btn.disabled = false;

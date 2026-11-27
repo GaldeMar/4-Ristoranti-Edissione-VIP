@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#c2410c">
+  <meta name="theme-color" content="#1f1b2e">
   <title>4 Ristoranti VIP</title>
   <!-- Icona e modalità "app" sulla schermata Home -->
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -13,16 +13,37 @@
   <meta name="apple-mobile-web-app-title" content="4 Ristoranti VIP">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header class="topbar">
-    <a href="#/" class="brand"><span aria-hidden="true">🍝</span> 4 Ristoranti VIP</a>
-    <div id="user-box" hidden>
-      <span id="user-name"></span>
-      <button id="logout-btn" class="btn btn-ghost btn-small">Esci</button>
-    </div>
+  <!-- Barra in alto: solo dopo l'accesso -->
+  <header id="topbar" class="topbar" hidden>
+    <button id="menu-btn" class="icon-btn" type="button" aria-label="Apri il menu" aria-expanded="false" aria-controls="drawer">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <a href="#/" class="brand" aria-label="4 Ristoranti VIP: Hall of Fame"><img src="icons/icon.svg" class="brand-logo" alt=""></a>
+    <span aria-hidden="true"></span>
   </header>
+
+  <!-- Menu laterale -->
+  <div id="drawer-backdrop" class="backdrop"></div>
+  <nav id="drawer" class="drawer" aria-label="Menu">
+    <div class="drawer-head">
+      <img src="icons/icon.svg" alt="">
+      <span class="drawer-title">4 Ristoranti <b>VIP</b></span>
+    </div>
+    <a href="#/" class="nav-link" data-section="hof"><span class="nav-emoji" aria-hidden="true">🏆</span><span>Hall of Fame</span><span id="count-hof" class="count"></span></a>
+    <a href="#/da-provare" class="nav-link" data-section="todo"><span class="nav-emoji" aria-hidden="true">📝</span><span>Da provare</span><span id="count-todo" class="count"></span></a>
+    <a href="#/grazie" class="nav-link" data-section="thanks"><span class="nav-emoji" aria-hidden="true">🙏</span><span>Ringraziamenti</span></a>
+    <div class="drawer-foot">
+      <button id="rename-btn" type="button" class="link-btn">Ciao, <span id="user-name"></span> ✏️</button>
+      <button id="logout-btn" type="button" class="btn btn-secondary btn-small">Esci</button>
+    </div>
+  </nav>
+
   <p id="demo-banner" class="demo-banner" hidden>Modalità demo: i dati sono finti e spariscono ricaricando la pagina.</p>
 
   <main>
@@ -33,8 +54,9 @@
 
     <!-- Login -->
     <section id="view-login" class="view center" hidden>
-      <p class="login-emoji" aria-hidden="true">🍝🍣🍕</p>
-      <p>Accedi per vedere e votare i vostri ristoranti.</p>
+      <img src="icons/icon.svg" class="login-logo" alt="">
+      <h1 class="login-title">4 Ristoranti <b>VIP</b></h1>
+      <p class="muted">Accedi per vedere e votare i vostri ristoranti.</p>
       <form id="email-form" class="card form login-form">
         <label class="field"><span>Email</span>
           <input name="email" type="email" autocomplete="username" required>
@@ -51,71 +73,82 @@
       <button id="login-btn" class="btn btn-secondary">Accedi con Google</button>
     </section>
 
+    <!-- Primo accesso: come ti chiamiamo? -->
+    <section id="view-name" class="view center" hidden>
+      <img src="icons/icon.svg" class="login-logo" alt="">
+      <h1 class="login-title">Ciao!</h1>
+      <p class="muted">Come ti chiamiamo? È il nome che l'altra persona vedrà accanto ai tuoi voti.</p>
+      <form id="name-form" class="card form login-form">
+        <label class="field"><span>Il tuo nome</span>
+          <input name="name" maxlength="30" autocomplete="given-name" required>
+        </label>
+        <button class="btn btn-primary">Continua</button>
+      </form>
+      <p id="name-error" class="error" role="alert" hidden></p>
+    </section>
+
     <!-- App -->
     <section id="view-app" class="view" hidden>
       <p id="app-error" class="error" role="alert" hidden></p>
 
-      <!-- Classifica -->
+      <!-- Elenco: Hall of Fame / Da provare -->
       <div id="screen-list" class="screen">
+        <div class="page-head">
+          <h2 id="list-title"></h2>
+          <p id="list-sub" class="muted"></p>
+        </div>
         <div class="toolbar">
-          <input id="search" type="search" placeholder="Cerca per nome, città, cucina…" autocomplete="off" aria-label="Cerca">
-          <div class="filters">
-            <select id="sort" aria-label="Ordina per">
-              <option value="avg">Voto più alto</option>
-              <option value="visited">Visitati di recente</option>
-              <option value="added">Aggiunti di recente</option>
-              <option value="name">Nome A–Z</option>
-            </select>
-            <select id="filter-cuisine" aria-label="Cucina"></select>
-            <select id="filter-city" aria-label="Città"></select>
-            <label class="toggle"><input id="filter-tovote" type="checkbox"> Da votare</label>
-          </div>
+          <input id="search" type="search" placeholder="🔍 Cerca un posto…" autocomplete="off" aria-label="Cerca">
+          <button id="order-btn" type="button" class="btn btn-secondary order-btn" aria-label="Inverti l'ordine">↓ Migliori prima</button>
         </div>
         <p id="list-summary" class="summary"></p>
         <ol id="restaurant-list" class="restaurant-list"></ol>
-        <a href="#/nuovo" class="fab">＋ Aggiungi</a>
+        <a id="fab" href="#/nuovo/hof" class="fab">＋ Aggiungi</a>
       </div>
 
-      <!-- Dettaglio ristorante -->
+      <!-- Dettaglio -->
       <div id="screen-detail" class="screen" hidden>
-        <a href="#/" class="back">← Tutti i ristoranti</a>
+        <a id="detail-back" href="#/" class="back">← Hall of Fame</a>
         <div id="detail-info"></div>
 
-        <h3 id="rating-title" class="section-title">Il tuo voto</h3>
-        <form id="rating-form" class="card form">
-          <fieldset class="field">
-            <legend>Voto complessivo *</legend>
-            <div id="score-pills" class="pills pills-score"></div>
-          </fieldset>
-          <div class="row row-3">
-            <label class="field"><span>Cibo</span><select name="food" class="sub-score"></select></label>
-            <label class="field"><span>Servizio</span><select name="service" class="sub-score"></select></label>
-            <label class="field"><span>Qualità/prezzo</span><select name="qp" class="sub-score"></select></label>
-          </div>
-          <fieldset class="field">
-            <legend>Ci torneresti?</legend>
-            <div class="pills">
-              <label class="pill"><input type="radio" name="again" value="yes"><span>👍 Sì</span></label>
-              <label class="pill"><input type="radio" name="again" value="maybe"><span>🤔 Forse</span></label>
-              <label class="pill"><input type="radio" name="again" value="no"><span>👎 No</span></label>
+        <div id="promote-box" class="promote card" hidden>
+          <p>Ci siete stati? Votatelo e finisce dritto nella <b>Hall of Fame</b>.</p>
+          <button id="promote-btn" type="button" class="btn btn-primary">🍽️ Ci siamo stati! Vota</button>
+        </div>
+
+        <section id="rating-section">
+          <h3 id="rating-title" class="section-title">Il tuo voto</h3>
+          <form id="rating-form" class="card form">
+            <div id="promote-extra" class="promote-extra">
+              <label class="field"><span>Quando ci siete stati?</span>
+                <input name="visitedAt" type="date">
+              </label>
+              <fieldset class="field">
+                <legend>Prezzo</legend>
+                <div class="pills">
+                  <label class="pill"><input type="radio" name="price" value="0"><span>—</span></label>
+                  <label class="pill"><input type="radio" name="price" value="1"><span>€</span></label>
+                  <label class="pill"><input type="radio" name="price" value="2"><span>€€</span></label>
+                  <label class="pill"><input type="radio" name="price" value="3"><span>€€€</span></label>
+                  <label class="pill"><input type="radio" name="price" value="4"><span>€€€€</span></label>
+                </div>
+              </fieldset>
             </div>
-          </fieldset>
-          <label class="field"><span>Nota</span>
-            <textarea name="note" rows="2" maxlength="500" placeholder="Cosa avete preso, cosa vi è piaciuto…"></textarea>
-          </label>
-          <div class="form-actions">
-            <span id="rating-status" class="status" aria-live="polite"></span>
-            <button class="btn btn-primary">Salva voto</button>
-          </div>
-        </form>
+            <div class="rating-fields"></div>
+            <div class="form-actions">
+              <span id="rating-status" class="status" aria-live="polite"></span>
+              <button id="rating-submit" class="btn btn-primary">Salva voto</button>
+            </div>
+          </form>
+        </section>
 
         <div class="detail-actions">
           <a id="edit-link" href="#/" class="btn btn-secondary">✏️ Modifica dati</a>
-          <button id="delete-btn" class="btn btn-danger">Elimina</button>
+          <button id="delete-btn" type="button" class="btn btn-danger">Elimina</button>
         </div>
       </div>
 
-      <!-- Nuovo / modifica ristorante -->
+      <!-- Nuovo / modifica -->
       <div id="screen-form" class="screen" hidden>
         <a id="form-back" href="#/" class="back">← Indietro</a>
         <h2 id="form-title">Nuovo ristorante</h2>
@@ -131,7 +164,7 @@
               <input name="cuisine" list="dl-cuisine" maxlength="60" placeholder="es. pizza, giapponese" autocomplete="off">
             </label>
           </div>
-          <fieldset class="field">
+          <fieldset id="price-field" class="field">
             <legend>Prezzo</legend>
             <div class="pills">
               <label class="pill"><input type="radio" name="price" value="0"><span>—</span></label>
@@ -142,24 +175,80 @@
             </div>
           </fieldset>
           <div class="row">
-            <label class="field"><span>Data della visita</span>
+            <label id="visited-field" class="field"><span>Data della visita</span>
               <input name="visitedAt" type="date">
             </label>
             <label class="field"><span>Indirizzo</span>
               <input name="address" maxlength="200" autocomplete="off">
             </label>
           </div>
+          <div id="new-rating" class="new-rating">
+            <h3 class="section-title">Il tuo voto *</h3>
+            <div class="rating-fields"></div>
+          </div>
           <div class="form-actions">
             <span id="info-status" class="status" aria-live="polite"></span>
             <a id="form-cancel" href="#/" class="btn btn-secondary">Annulla</a>
-            <button class="btn btn-primary">Salva</button>
+            <button id="info-submit" class="btn btn-primary">Salva</button>
           </div>
         </form>
         <datalist id="dl-city"></datalist>
         <datalist id="dl-cuisine"></datalist>
       </div>
+
+      <!-- Ringraziamenti -->
+      <div id="screen-thanks" class="screen credits" hidden>
+        <p class="credits-kicker">I titoli di coda di</p>
+        <h2 class="credits-title">4 Ristoranti <b>VIP</b></h2>
+        <dl class="credits-roles">
+          <dt>Regia</dt><dd>La Fame</dd>
+          <dt>Sceneggiatura</dt><dd>Il Menù del Giorno</dd>
+          <dt>Produttore esecutivo</dt><dd>Il Conto <small>(purtroppo)</small></dd>
+          <dt>Effetti speciali</dt><dd>Il Peperoncino</dd>
+          <dt>Colonna sonora</dt><dd>Lo sfrigolio della padella</dd>
+          <dt>Controfigura nelle scene pericolose</dt><dd>Chi assaggia il piccante per primo</dd>
+          <dt>Con la partecipazione straordinaria di</dt><dd>La Carbonara <small>(senza panna, ovviamente)</small></dd>
+        </dl>
+        <h3 class="credits-section">Si ringraziano inoltre</h3>
+        <ul class="credits-thanks">
+          <li><b>La Pizza Margherita</b>, per esserci sempre stata, anche alle 23:47 di un martedì.</li>
+          <li><b>Il Tiramisù</b>, che ha trovato posto anche quando avevamo detto «niente dolce».</li>
+          <li><b>Il Pane</b>, complice silenzioso di ogni scarpetta.</li>
+          <li><b>Il Sushi All You Can Eat</b>, per averci insegnato il concetto di limite. E come superarlo.</li>
+          <li><b>Il Cameriere</b> che ha detto «ottima scelta». Anche al tavolo accanto.</li>
+          <li><b>L'Acqua frizzante</b>, che nessuno ha ordinato ma è arrivata comunque.</li>
+          <li><b>Il Coperto</b>, per il solo fatto di esistere.</li>
+          <li><b>Il Limoncello offerto dalla casa</b>, che ha alzato la media di almeno mezzo punto.</li>
+          <li><b>La Bilancia</b>, per non essere stata invitata.</li>
+        </ul>
+        <p class="credits-dedica">Dedicato a tutti i piatti che abbiamo fotografato prima di mangiarli,<br>e a quelli che abbiamo mangiato prima di ricordarci di fotografarli.</p>
+        <p class="credits-disclaimer">Nessun ristorante è stato maltrattato durante la realizzazione di questa app.<br>Alcuni sono stati votati 5.</p>
+      </div>
     </section>
   </main>
+
+  <!-- Campi del voto: usati nella scheda (voto/promozione) e nel modulo "nuovo nella Hall of Fame" -->
+  <template id="tpl-rating">
+    <fieldset class="field">
+      <legend>Voto complessivo *</legend>
+      <div class="pills pills-score" data-name="score"></div>
+    </fieldset>
+    <fieldset class="field">
+      <legend>Cibo *</legend>
+      <div class="pills pills-score" data-name="food"></div>
+    </fieldset>
+    <fieldset class="field">
+      <legend>Servizio *</legend>
+      <div class="pills pills-score" data-name="service"></div>
+    </fieldset>
+    <fieldset class="field">
+      <legend>Qualità/prezzo *</legend>
+      <div class="pills pills-score" data-name="qp"></div>
+    </fieldset>
+    <label class="field"><span>Nota</span>
+      <textarea name="note" rows="2" maxlength="500" placeholder="Cosa avete preso, cosa vi è piaciuto…"></textarea>
+    </label>
+  </template>
 
   <script type="module" src="js/app.js"></script>
 </body>
