@@ -549,7 +549,6 @@ function renderDetail(r) {
     a.rel = "noopener";
     maps.append(a);
   }
-  text.append(maps);
   head.append(text);
 
   if (todo) {
@@ -560,6 +559,7 @@ function renderDetail(r) {
     else big.append(scoreBadge(averageScore(r)), el("small", null, "media"));
     head.append(big);
   }
+  head.append(maps); // riga intera sotto: i link alle mappe affiancati
   box.append(head);
 
   if (todo) {
