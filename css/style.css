@@ -552,3 +552,6 @@ input[type="checkbox"], input[type="radio"] { width: auto; accent-color: var(--g
 /* ritocco – ½ + sotto i numeri */
 .pills-mod { justify-content: center; gap: 8px; margin-top: 2px; }
 .pills-mod .pill span { min-width: 48px; padding: 4px 12px; font-size: 1rem; }
+
+/* indirizzo nella scheda: in corsivo */
+.address { font-style: italic; font-size: 0.88em; }

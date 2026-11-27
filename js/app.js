@@ -11,7 +11,6 @@
 import {
   averageScore,
   firstName,
-  formatDate,
   formatScore,
   formatVote,
   splitVote,
@@ -22,8 +21,7 @@ import {
   priceLabel,
   scoreTier,
   toMillis,
-  todayISO,
-} from "./model.js";
+} from "./model.js?v=202611272145";
 
 const $ = (id) => document.getElementById(id);
 const enc = encodeURIComponent;
@@ -33,8 +31,8 @@ const DEMO = new URLSearchParams(location.search).has("demo");
 let api;
 try {
   api = DEMO
-    ? await import("./demo.js")
-    : { ...(await import("./auth.js")), ...(await import("./db.js")) };
+    ? await import("./demo.js?v=202611272145")
+    : { ...(await import("./auth.js?v=202611272145")), ...(await import("./db.js?v=202611272145")) };
 } catch (err) {
   console.error(err);
   $("view-loading").textContent = "Impossibile caricare l'app. Controlla la connessione e ricarica la pagina.";
@@ -505,7 +503,7 @@ function card(r, rank) {
   title.append(r.name);
   main.append(title);
 
-  const meta = [r.city, r.cuisine, priceLabel(r.price), todo ? "" : formatDate(r.visitedAt, true)].filter(Boolean).join(" · ");
+  const meta = [r.city, r.cuisine, priceLabel(r.price)].filter(Boolean).join(" · ");
   if (meta) main.append(el("span", "rc-meta", meta));
 
   const chips = el("span", "chips");
@@ -539,8 +537,7 @@ function renderDetail(r) {
   text.append(el("h2", null, r.name));
   const meta = [r.city, r.cuisine, priceLabel(r.price)].filter(Boolean).join(" · ");
   if (meta) text.append(el("p", "meta", meta));
-  if (!todo && r.visitedAt) text.append(el("p", "meta", `Visitato il ${formatDate(r.visitedAt)}`));
-  if (r.address) text.append(el("p", "meta", `📍 ${r.address}`));
+  if (r.address) text.append(el("p", "meta address", r.address));
   const maps = el("p", "maps");
   for (const [label, href] of mapsLinks(r)) {
     const a = el("a", "map-link", label);
@@ -579,7 +576,7 @@ function renderDetail(r) {
   // Voto: sempre per la Hall of Fame; per i "da provare" solo dopo "Ci siamo stati!"
   $("promote-box").hidden = !todo || state.promoting;
   $("rating-section").hidden = todo && !state.promoting;
-  $("promote-extra").hidden = !todo; // data e prezzo solo quando lo promuovi
+  $("promote-extra").hidden = !todo; // prezzo solo quando lo promuovi
   $("rating-title").textContent = todo ? "Com'è andata?" : mine ? "Modifica il tuo voto" : "Il tuo voto";
   $("rating-submit").textContent = todo ? "🏆 Salva e metti nella Hall of Fame" : "Salva voto";
   $("edit-link").href = `#/modifica/${enc(r.id)}`;
@@ -605,7 +602,6 @@ $("promote-btn").addEventListener("click", () => {
   if (!r) return;
   state.promoting = true;
   renderDetail(r);
-  $("rating-form").elements.visitedAt.value = todayISO();
   $("rating-section").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
@@ -682,7 +678,6 @@ function fillVote(f, name, v) {
 function fillRatingForm(f, rating) {
   f.reset();
   $("rating-status").textContent = "";
-  f.elements.visitedAt.value = todayISO();
   f.elements.price.value = String(findById(state.route.id)?.price ?? 0);
   if (!rating) return;
   fillVote(f, "score", rating.score);
@@ -706,7 +701,7 @@ $("rating-form").addEventListener("submit", async (e) => {
   btn.disabled = true;
   status.textContent = "Salvataggio…";
   try {
-    if (promoting) await api.promoteRestaurant(r.id, state.user, rating, f.elements.visitedAt.value, f.elements.price.value);
+    if (promoting) await api.promoteRestaurant(r.id, state.user, rating, r.visitedAt || "", f.elements.price.value);
     else await api.setRating(r.id, state.user, rating);
     state.promoting = false;
     render();
@@ -747,8 +742,7 @@ function fillInfoForm(r) {
   $("form-back").href = back;
   $("form-cancel").href = back;
 
-  // Data e prezzo si sanno solo dopo esserci stati: non per i "da provare".
-  $("visited-field").hidden = mode === "todo";
+  // Il prezzo si sa solo dopo esserci stati: non per i "da provare".
   $("price-field").hidden = mode === "todo";
   $("new-rating").hidden = !newHof;
   $("info-submit").textContent = !r && mode === "todo" ? "Aggiungi alla lista" : "Salva";
@@ -758,7 +752,6 @@ function fillInfoForm(r) {
   f.elements.cuisine.value = r?.cuisine ?? "";
   f.elements.address.value = r?.address ?? "";
   f.elements.price.value = String(r?.price ?? 0);
-  f.elements.visitedAt.value = r ? r.visitedAt || "" : newHof ? todayISO() : "";
 }
 
 $("info-form").addEventListener("submit", async (e) => {
@@ -773,7 +766,7 @@ $("info-form").addEventListener("submit", async (e) => {
     cuisine: f.elements.cuisine.value,
     address: f.elements.address.value,
     price: mode === "todo" ? r?.price ?? 0 : f.elements.price.value,
-    visitedAt: mode === "todo" ? "" : f.elements.visitedAt.value,
+    visitedAt: r?.visitedAt || "", // la data non si chiede più: si conserva quella eventuale già salvata
   };
   if (!info.name.trim()) return;
 

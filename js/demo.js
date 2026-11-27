@@ -1,7 +1,7 @@
 // Modalità demo (apri la pagina con ?demo in fondo all'indirizzo).
 // Stesse funzioni di auth.js + db.js, ma con dati finti in memoria:
 // serve a provare l'interfaccia senza Firebase. Ricaricando la pagina si riparte da capo.
-import { cleanInfo, cleanRating } from "./model.js";
+import { cleanInfo, cleanRating } from "./model.js?v=202611272145";
 
 const ME = { uid: "demo-io", displayName: "Demo", email: "demo@example.com" };
 const OTHER = "demo-altro";

@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=202611272145">
 </head>
 <body>
   <!-- Barra in alto: solo dopo l'accesso -->
@@ -120,9 +120,6 @@
           <h3 id="rating-title" class="section-title">Il tuo voto</h3>
           <form id="rating-form" class="card form">
             <div id="promote-extra" class="promote-extra">
-              <label class="field"><span>Quando ci siete stati?</span>
-                <input name="visitedAt" type="date">
-              </label>
               <fieldset class="field">
                 <legend>Prezzo</legend>
                 <div class="pills">
@@ -174,14 +171,9 @@
               <label class="pill"><input type="radio" name="price" value="4"><span>€€€€</span></label>
             </div>
           </fieldset>
-          <div class="row">
-            <label id="visited-field" class="field"><span>Data della visita</span>
-              <input name="visitedAt" type="date">
-            </label>
-            <label class="field"><span>Indirizzo</span>
-              <input name="address" maxlength="200" autocomplete="off">
-            </label>
-          </div>
+          <label class="field"><span>Indirizzo</span>
+            <input name="address" maxlength="200" autocomplete="off">
+          </label>
           <div id="new-rating" class="new-rating">
             <h3 class="section-title">Il tuo voto *</h3>
             <div class="rating-fields"></div>
@@ -238,6 +230,6 @@
     </label>
   </template>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=202611272145"></script>
 </body>
 </html>

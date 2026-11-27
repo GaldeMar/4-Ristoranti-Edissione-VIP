@@ -11,8 +11,8 @@ import {
   orderBy,
   serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { db } from "./firebase.js";
-import { cleanInfo, cleanRating } from "./model.js";
+import { db } from "./firebase.js?v=202611272145";
+import { cleanInfo, cleanRating } from "./model.js?v=202611272145";
 
 const restaurantsCol = collection(db, "restaurants");
 
